@@ -1,36 +1,49 @@
-This is a [Next.js](https://nextjs.org) project bootstrapped with [`create-next-app`](https://nextjs.org/docs/app/api-reference/cli/create-next-app).
+# BlinkGuard — Plain-English Solana Safety Shield, Blinks & Pay-With-Any-Token
 
-## Getting Started
+**Built for [Long Tail: Consumer Apps with CoinGecko Data](https://superteam.fun/earn/listing/long-tail-consumer-apps-with-coingecko-data) on Superteam Earn.**
 
-First, run the development server:
+BlinkGuard turns dense long-tail Solana DEX & security telemetry from the **CoinGecko Analyst Pro API** and **Solana Mainnet RPC** into three zero-jargon consumer flows:
+
+1. **Before You Buy (Plain-English Safety Shield)**
+   - Paste any Solana ticker (`BONK`, `JUP`, `WIF`, `TRUMP`) or mint/pool address → instant **GREEN / YELLOW / RED** traffic-light card answering 5 plain-English questions:
+     - *Can the creator print infinite new tokens?* (Solana Mainnet RPC `mintAuthority`)
+     - *Can anyone freeze your wallet?* (Solana Mainnet RPC `freezeAuthority`)
+     - *Do the top 10 wallets own too much?* (**CoinGecko Analyst Pro `top_holders`**)
+     - *Is there enough cash in the pool to sell easily?* (CoinGecko On-Chain pool reserve)
+     - *How battle-tested is this pool?* (Pool age & 24h unique traders)
+   - Includes a live **0.1 SOL → Token Jupiter Quote API** pre-swap preview with price impact and DEX route.
+
+2. **Live Shareable Solana Blink (`GET /actions.json` + `GET/POST /api/actions/guard`)**
+   - Fully compliant with **Solana Actions v2.2.1** (`X-Action-Version: 2.2.1`, `X-Blockchain-Ids`, CORS).
+   - Paste `https://blinkguard.vercel.app/api/actions/guard?token=BONK` into **Dialect (`dial.to`)** or X to inspect live CoinGecko safety cards and sign a real serialized **Solana Mainnet Memo Proof Transaction** (`@solana/web3.js`).
+
+3. **Pay With ANY Token — Solana Pay QR Checkout (`/api/pay`)**
+   - Merchants enter a USD price and Solana wallet; customers pay in **any safe Solana token** priced live via CoinGecko FX rates.
+   - Built-in **Merchant Safety Gate** automatically blocks QR settlement for tokens with `< $25,000` liquidity or active Freeze Authority, and generates a scannable **Solana Pay URI + QR code** for Phantom, Solflare, and Solana Seeker.
+
+---
+
+## CoinGecko API Endpoints Used
+
+- `GET /onchain/networks/solana/tokens/{mint}/top_holders?holders=10` *(Analyst Pro)*
+- `GET /onchain/networks/solana/tokens/{mint}/pools?include=base_token,dex`
+- `GET /onchain/networks/solana/pools/{pool}?include=base_token,dex`
+- `GET /onchain/search/pools?network=solana&include=base_token,dex`
+- `GET /onchain/networks/solana/trending_pools?include=base_token,dex`
+- `GET /simple/price?ids=solana&vs_currencies=usd`
+
+## Security Hardening
+- Bounded 200-entry LRU cache with 5-minute max-stale ceiling, per-IP sliding-window rate limiting, strict base58 & length validation, CSP + `X-Frame-Options: DENY` on consumer pages, and sanitized HTTP 500 error handling.
+
+---
+
+## Local Setup
 
 ```bash
+npm install
+cp .env.example .env.local
+# Add COINGECKO_API_KEY in .env.local (never commit .env.local!)
 npm run dev
-# or
-yarn dev
-# or
-pnpm dev
-# or
-bun dev
 ```
 
-Open [http://localhost:3000](http://localhost:3000) with your browser to see the result.
-
-You can start editing the page by modifying `app/page.tsx`. The page auto-updates as you edit the file.
-
-This project uses [`next/font`](https://nextjs.org/docs/app/building-your-application/optimizing/fonts) to automatically optimize and load [Geist](https://vercel.com/font), a new font family for Vercel.
-
-## Learn More
-
-To learn more about Next.js, take a look at the following resources:
-
-- [Next.js Documentation](https://nextjs.org/docs) - learn about Next.js features and API.
-- [Learn Next.js](https://nextjs.org/learn) - an interactive Next.js tutorial.
-
-You can check out [the Next.js GitHub repository](https://github.com/vercel/next.js) - your feedback and contributions are welcome!
-
-## Deploy on Vercel
-
-The easiest way to deploy your Next.js app is to use the [Vercel Platform](https://vercel.com/new?utm_medium=default-template&filter=next.js&utm_source=create-next-app&utm_campaign=create-next-app-readme) from the creators of Next.js.
-
-Check out our [Next.js deployment documentation](https://nextjs.org/docs/app/building-your-application/deploying) for more details.
+*Data powered by [CoinGecko API](https://www.coingecko.com/en/api).*
