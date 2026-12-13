@@ -448,7 +448,7 @@ export async function inspectTokenForConsumer(query: string): Promise<ConsumerGu
 
   const safetyScore = Math.max(5, Math.min(100, Math.round(score)));
   const verdict: ConsumerGuardReport["verdict"] =
-    safetyScore >= 72 && (!rpcAudit.verified || (rpcAudit.mintRevoked && rpcAudit.freezeRevoked))
+    safetyScore >= 72 && rpcAudit.verified && rpcAudit.mintRevoked && rpcAudit.freezeRevoked
       ? "SAFE"
       : safetyScore >= 45
       ? "CAUTION"
@@ -463,7 +463,9 @@ export async function inspectTokenForConsumer(query: string): Promise<ConsumerGu
         : rpcAudit.mintRevoked
         ? "No — Minting is permanently locked"
         : "Yes — Mint Authority is still ACTIVE",
-      detail: rpcAudit.mintRevoked
+      detail: !rpcAudit.verified
+        ? "Solana RPC check temporarily unavailable — treat minting authority as unverified until confirmed."
+        : rpcAudit.mintRevoked
         ? "Verified directly on Solana Mainnet RPC: nobody can dilute supply."
         : "Warning: the token deployer still holds permission to mint unlimited supply.",
       status: !rpcAudit.verified ? "caution" : rpcAudit.mintRevoked ? "safe" : "danger",
@@ -477,7 +479,9 @@ export async function inspectTokenForConsumer(query: string): Promise<ConsumerGu
         : rpcAudit.freezeRevoked
         ? "No — Freeze Authority is revoked"
         : "Yes — Freeze Authority is ACTIVE",
-      detail: rpcAudit.freezeRevoked
+      detail: !rpcAudit.verified
+        ? "Solana RPC check temporarily unavailable — treat freeze authority as unverified until confirmed."
+        : rpcAudit.freezeRevoked
         ? "Verified on-chain: your tokens cannot be frozen in your wallet."
         : "High risk: the authority wallet could block you from transferring or selling.",
       status: !rpcAudit.verified ? "caution" : rpcAudit.freezeRevoked ? "safe" : "danger",
@@ -622,7 +626,7 @@ export async function buildPayWithAnyTokenCheckout(input: {
   if (!isValidBase58(recipient)) {
     throw new UserError("Enter a valid Solana recipient wallet address.", 400);
   }
-  if (!Number.isFinite(input.amountUsd) || input.amountUsd <= 0 || input.amountUsd > 100_000) {
+  if (!Number.isFinite(input.amountUsd) || input.amountUsd < 0.1 || input.amountUsd > 100_000) {
     throw new UserError("Amount must be between $0.10 and $100,000 USD.", 400);
   }
   const label = cleanText(input.label || "BlinkGuard Merchant", 40) || "BlinkGuard Merchant";
@@ -637,6 +641,7 @@ export async function buildPayWithAnyTokenCheckout(input: {
   let reserveUsd: number | null = null;
   let mintRevoked = true;
   let freezeRevoked = true;
+  let tokenDecimals = 9;
   let allowed = true;
   let verdict: "SAFE" | "CAUTION" | "BLOCKED" = "SAFE";
   let reason = "Verified liquid Solana asset priced live via CoinGecko.";
@@ -658,12 +663,14 @@ export async function buildPayWithAnyTokenCheckout(input: {
     symbol = "USDC";
     name = "USD Coin";
     mintAddress = USDC_MINT;
+    tokenDecimals = 6;
     reason = "USDC stablecoin — 1:1 USD settlement.";
   } else {
     const report = await inspectTokenForConsumer(tokenQuery);
     symbol = report.token.symbol;
     name = report.token.name;
     mintAddress = report.token.mintAddress;
+    tokenDecimals = Math.max(0, Math.min(9, Math.trunc(report.token.decimals ?? 6)));
     priceUsd = report.token.priceUsd;
     reserveUsd = report.token.reserveUsd;
     mintRevoked = report.solanaAudit.mintRevoked;
@@ -673,13 +680,15 @@ export async function buildPayWithAnyTokenCheckout(input: {
       throw new UserError(`Cannot price "${tokenQuery}" for checkout.`, 400);
     }
 
-    // Merchant Safety Gate: protect merchants from accepting illiquid or frozen scam tokens
-    if (report.token.reserveUsd < 25_000 || (report.solanaAudit.verified && !freezeRevoked)) {
+    // Merchant Safety Gate (fail-closed): block illiquid, frozen, or unverified-authority SPL tokens
+    if (report.token.reserveUsd < 25_000 || !report.solanaAudit.verified || !freezeRevoked) {
       allowed = false;
       verdict = "BLOCKED";
       reason =
         report.token.reserveUsd < 25_000
           ? `Blocked for merchant safety: pool liquidity ($${Math.round(report.token.reserveUsd).toLocaleString()}) is below the $25,000 safe-settlement floor.`
+          : !report.solanaAudit.verified
+          ? "Blocked for merchant safety: could not verify Freeze Authority revocation on Solana RPC."
           : "Blocked for merchant safety: Freeze Authority is ACTIVE on this token.";
     } else if (report.verdict === "CAUTION") {
       verdict = "CAUTION";
@@ -691,28 +700,43 @@ export async function buildPayWithAnyTokenCheckout(input: {
   }
 
   const rawAmount = input.amountUsd / priceUsd;
-  const tokenAmountUi =
-    rawAmount >= 100
-      ? Math.round(rawAmount * 100) / 100
-      : rawAmount >= 1
-      ? Math.round(rawAmount * 10000) / 10000
-      : Math.round(rawAmount * 1_000_000) / 1_000_000;
-
-  const params = new URLSearchParams();
-  params.set("amount", String(tokenAmountUi));
-  if (!isNativeSol) {
-    params.set("spl-token", mintAddress);
+  if (!Number.isFinite(rawAmount) || rawAmount <= 0 || rawAmount > 1e15) {
+    throw new UserError("Computed token payment quantity is out of safe Solana Pay range.", 400);
   }
-  params.set("label", label);
-  params.set("message", `Pay $${input.amountUsd.toFixed(2)} USD in ${symbol} via BlinkGuard`);
-  params.set("memo", `BlinkGuard:${symbol}:${input.amountUsd.toFixed(2)}USD`);
+  const displayPrecision =
+    tokenDecimals === 0
+      ? 0
+      : rawAmount >= 100
+      ? Math.min(2, tokenDecimals)
+      : rawAmount >= 1
+      ? Math.min(4, tokenDecimals)
+      : tokenDecimals;
+  const amountStr = rawAmount.toFixed(displayPrecision).replace(/(\.\d*?[1-9])0+$/, "$1").replace(/\.0+$/, "");
+  const tokenAmountUi = Number(amountStr);
+  if (!Number.isFinite(tokenAmountUi) || tokenAmountUi <= 0) {
+    throw new UserError("USD amount is too small for this token's decimal precision.", 400);
+  }
 
-  const solanaPayUri = `solana:${recipient}?${params.toString()}`;
-  const qrDataUrl = await QRCode.toDataURL(solanaPayUri, {
-    width: 300,
-    margin: 2,
-    color: { dark: "#0f172a", light: "#ffffff" },
-  });
+  let solanaPayUri = "";
+  let qrDataUrl = "";
+
+  if (allowed) {
+    const params = new URLSearchParams();
+    params.set("amount", amountStr);
+    if (!isNativeSol) {
+      params.set("spl-token", mintAddress);
+    }
+    params.set("label", label);
+    params.set("message", `Pay $${input.amountUsd.toFixed(2)} USD in ${symbol} via BlinkGuard`);
+    params.set("memo", `BlinkGuard:${symbol}:${input.amountUsd.toFixed(2)}USD`);
+
+    solanaPayUri = `solana:${recipient}?${params.toString()}`;
+    qrDataUrl = await QRCode.toDataURL(solanaPayUri, {
+      width: 300,
+      margin: 2,
+      color: { dark: "#0f172a", light: "#ffffff" },
+    });
+  }
 
   return {
     generatedAt: new Date().toISOString(),

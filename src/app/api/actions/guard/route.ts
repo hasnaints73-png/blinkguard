@@ -6,7 +6,7 @@ import {
   TransactionInstruction,
 } from "@solana/web3.js";
 import { inspectTokenForConsumer } from "@/lib/guard-engine";
-import { cleanText, isValidBase58 } from "@/lib/security";
+import { checkRateLimit, cleanText, isValidBase58, readSafeJson } from "@/lib/security";
 
 export const dynamic = "force-dynamic";
 
@@ -21,11 +21,29 @@ const ACTIONS_CORS_HEADERS = {
   "X-Blockchain-Ids": "solana:5eykt4UsFv8P8NJdTREpY1vzqKqZKvdp",
 };
 
+type SolanaBlockhash = Awaited<ReturnType<Connection["getLatestBlockhash"]>>["blockhash"];
+let cachedBlockhash: { blockhash: SolanaBlockhash; expiresAt: number } | null = null;
+
+async function getCachedRecentBlockhash(): Promise<SolanaBlockhash> {
+  const now = Date.now();
+  if (cachedBlockhash && cachedBlockhash.expiresAt > now) {
+    return cachedBlockhash.blockhash;
+  }
+  const rpcUrl = process.env.SOLANA_RPC_URL || "https://api.mainnet-beta.solana.com";
+  const connection = new Connection(rpcUrl, "confirmed");
+  const { blockhash } = await connection.getLatestBlockhash("confirmed");
+  cachedBlockhash = { blockhash, expiresAt: now + 12_000 };
+  return blockhash;
+}
+
 export async function OPTIONS() {
   return new NextResponse(null, { status: 204, headers: ACTIONS_CORS_HEADERS });
 }
 
 export async function GET(req: NextRequest) {
+  const limited = checkRateLimit(req, "actions-guard-get", 25, 60_000, ACTIONS_CORS_HEADERS);
+  if (limited) return limited;
+
   try {
     const tokenParam = cleanText(req.nextUrl.searchParams.get("token") || "BONK", 64) || "BONK";
     const origin = req.nextUrl.origin;
@@ -37,8 +55,16 @@ export async function GET(req: NextRequest) {
       report.token.top10HolderPct !== null
         ? `Top 10 Holders: ${report.token.top10HolderPct}%`
         : "Top Holders: Live";
-    const mintText = report.solanaAudit.mintRevoked ? "Mint Locked ✓" : "Mint ACTIVE ⚠️";
-    const freezeText = report.solanaAudit.freezeRevoked ? "Freeze Off ✓" : "Freeze ACTIVE ⚠️";
+    const mintText = !report.solanaAudit.verified
+      ? "Mint Unverified"
+      : report.solanaAudit.mintRevoked
+      ? "Mint Locked ✓"
+      : "Mint ACTIVE ⚠️";
+    const freezeText = !report.solanaAudit.verified
+      ? "Freeze Unverified"
+      : report.solanaAudit.freezeRevoked
+      ? "Freeze Off ✓"
+      : "Freeze ACTIVE ⚠️";
 
     const iconUrl = `${origin}/api/blink-icon?verdict=${encodeURIComponent(
       report.verdict
@@ -87,9 +113,12 @@ export async function GET(req: NextRequest) {
 }
 
 export async function POST(req: NextRequest) {
+  const limited = checkRateLimit(req, "actions-guard-post", 20, 60_000, ACTIONS_CORS_HEADERS);
+  if (limited) return limited;
+
   try {
     const tokenParam = cleanText(req.nextUrl.searchParams.get("token") || "BONK", 64) || "BONK";
-    const body = (await req.json().catch(() => null)) as { account?: unknown } | null;
+    const body = await readSafeJson<{ account?: unknown }>(req, 8_192);
 
     if (!body || typeof body.account !== "string" || !isValidBase58(body.account)) {
       return NextResponse.json(
@@ -99,13 +128,13 @@ export async function POST(req: NextRequest) {
     }
 
     const payer = new PublicKey(body.account.trim());
-    const report = await inspectTokenForConsumer(tokenParam);
+    const [report, blockhash] = await Promise.all([
+      inspectTokenForConsumer(tokenParam),
+      getCachedRecentBlockhash(),
+    ]);
 
-    const rpcUrl = process.env.SOLANA_RPC_URL || "https://api.mainnet-beta.solana.com";
-    const connection = new Connection(rpcUrl, "confirmed");
-    const { blockhash } = await connection.getLatestBlockhash("confirmed");
-
-    const memoText = `BlinkGuard:${report.token.symbol}:${report.verdict}:${report.safetyScore}/100:Liq$${Math.round(
+    const safeSymbol = cleanText(report.token.symbol, 14).replace(/[^A-Za-z0-9._-]/g, "") || "TOKEN";
+    const memoText = `BlinkGuard:${safeSymbol}:${report.verdict}:${report.safetyScore}/100:Liq$${Math.round(
       report.token.reserveUsd
     )}:CoinGeckoAPI`;
 

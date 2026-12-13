@@ -1,6 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 import { inspectTokenForConsumer } from "@/lib/guard-engine";
-import { checkRateLimit, safeErrorResponse, UserError } from "@/lib/security";
+import { checkRateLimit, readSafeJson, safeErrorResponse, UserError } from "@/lib/security";
 
 export const dynamic = "force-dynamic";
 
@@ -9,7 +9,7 @@ export async function POST(req: NextRequest) {
   if (limited) return limited;
 
   try {
-    const body = (await req.json().catch(() => null)) as { query?: unknown } | null;
+    const body = await readSafeJson<{ query?: unknown }>(req, 8_192);
     if (!body || typeof body.query !== "string" || !body.query.trim()) {
       throw new UserError("Enter a Solana token name (like BONK, JUP, WIF) or mint address.", 400);
     }

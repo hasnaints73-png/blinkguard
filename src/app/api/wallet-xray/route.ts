@@ -1,5 +1,5 @@
 import { NextRequest, NextResponse } from "next/server";
-import { checkRateLimit, isValidBase58, safeErrorResponse, UserError } from "@/lib/security";
+import { checkRateLimit, isValidBase58, readSafeJson, safeErrorResponse, UserError } from "@/lib/security";
 
 export const dynamic = "force-dynamic";
 
@@ -106,7 +106,7 @@ export async function POST(req: NextRequest) {
   if (limited) return limited;
 
   try {
-    const body = (await req.json().catch(() => null)) as { address?: unknown } | null;
+    const body = await readSafeJson<{ address?: unknown }>(req, 8_192);
     const address = typeof body?.address === "string" ? body.address.trim() : "";
     if (!isValidBase58(address)) {
       throw new UserError("Paste a valid Solana wallet address (32–44 Base58 characters).", 400);

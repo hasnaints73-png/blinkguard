@@ -1,13 +1,15 @@
 import { NextRequest, NextResponse } from "next/server";
-import { cleanText } from "@/lib/security";
+import { cleanText, escapeXml } from "@/lib/security";
 
 export const dynamic = "force-dynamic";
 
 export async function GET(req: NextRequest) {
   const verdictRaw = (req.nextUrl.searchParams.get("verdict") || "SAFE").toUpperCase();
   const verdict = verdictRaw === "DANGER" ? "DANGER" : verdictRaw === "CAUTION" ? "CAUTION" : "SAFE";
-  const symbol = cleanText(req.nextUrl.searchParams.get("symbol") || "SOL", 14) || "SOL";
-  const scoreNum = Math.max(0, Math.min(100, Math.round(Number(req.nextUrl.searchParams.get("score") || 85))));
+  const rawSymbol = cleanText(req.nextUrl.searchParams.get("symbol") || "SOL", 14) || "SOL";
+  const symbol = escapeXml(rawSymbol);
+  const parsedScore = Number(req.nextUrl.searchParams.get("score") ?? 85);
+  const scoreNum = Number.isFinite(parsedScore) ? Math.max(0, Math.min(100, Math.round(parsedScore))) : 85;
 
   const bg = verdict === "SAFE" ? "#059669" : verdict === "CAUTION" ? "#d97706" : "#e11d48";
   const accent = verdict === "SAFE" ? "#a7f3d0" : verdict === "CAUTION" ? "#fde68a" : "#fecdd3";
@@ -26,6 +28,8 @@ export async function GET(req: NextRequest) {
   return new NextResponse(svg, {
     headers: {
       "Content-Type": "image/svg+xml",
+      "Content-Security-Policy": "default-src 'none'; style-src 'unsafe-inline'; sandbox",
+      "X-Content-Type-Options": "nosniff",
       "Cache-Control": "public, max-age=120",
       "Access-Control-Allow-Origin": "*",
     },

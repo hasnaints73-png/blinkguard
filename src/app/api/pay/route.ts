@@ -1,6 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 import { buildPayWithAnyTokenCheckout } from "@/lib/guard-engine";
-import { checkRateLimit, safeErrorResponse, UserError } from "@/lib/security";
+import { checkRateLimit, readSafeJson, safeErrorResponse, UserError } from "@/lib/security";
 
 export const dynamic = "force-dynamic";
 
@@ -9,12 +9,12 @@ export async function POST(req: NextRequest) {
   if (limited) return limited;
 
   try {
-    const body = (await req.json().catch(() => null)) as {
+    const body = await readSafeJson<{
       recipient?: unknown;
       amountUsd?: unknown;
       tokenQuery?: unknown;
       label?: unknown;
-    } | null;
+    }>(req, 8_192);
 
     if (!body || typeof body.recipient !== "string") {
       throw new UserError("Enter a valid Solana receiving wallet address.", 400);
