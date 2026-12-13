@@ -24,7 +24,9 @@ import {
   TrendingVibeCard,
 } from "@/lib/guard-engine";
 
-type TabId = "shield" | "blink" | "pay";
+import type { ConsumerWalletXray } from "@/app/api/wallet-xray/route";
+
+type TabId = "shield" | "blink" | "pay" | "wallet";
 
 const DEFAULT_MERCHANT_WALLET = "vines1vzrYbzLMRdu58ou5XTby4qAqVRLmqo36NKPTg";
 
@@ -80,6 +82,50 @@ export function BlinkGuardApp({
   const [checkout, setCheckout] = useState<PayCheckoutResult | null>(initialCheckout);
   const [loadingPay, setLoadingPay] = useState(false);
   const [payError, setPayError] = useState<string | null>(null);
+
+  // Consumer Wallet Rug X-Ray state
+  const [walletQuery, setWalletQuery] = useState("86xCnPeV69n6t3DnyGvkKobf9FdN2H9oiVDdaMpo2MMY");
+  const [walletXray, setWalletXray] = useState<ConsumerWalletXray | null>(null);
+  const [loadingWallet, setLoadingWallet] = useState(false);
+  const [walletErr, setWalletErr] = useState<string | null>(null);
+
+  async function runWalletXray(overrideAddr?: string) {
+    const addr = (overrideAddr ?? walletQuery).trim();
+    if (!addr) return;
+    if (overrideAddr) setWalletQuery(overrideAddr);
+    setLoadingWallet(true);
+    setWalletErr(null);
+    try {
+      const res = await fetch("/api/wallet-xray", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ address: addr }),
+      });
+      const json = await res.json();
+      if (!res.ok) throw new Error(json.error || "Wallet scan failed");
+      setWalletXray(json as ConsumerWalletXray);
+    } catch (e) {
+      setWalletErr(e instanceof Error ? e.message : "Could not scan wallet");
+    } finally {
+      setLoadingWallet(false);
+    }
+  }
+
+  async function scanMyPhantomWallet() {
+    const provider = window.solana || window.solflare;
+    if (!provider) {
+      setWalletErr("Install Phantom or Solflare to auto-fill, or paste any Solana wallet address.");
+      return;
+    }
+    try {
+      const res = await provider.connect();
+      const addr = res.publicKey.toString();
+      setWalletQuery(addr);
+      await runWalletXray(addr);
+    } catch {
+      setWalletErr("Wallet connection cancelled.");
+    }
+  }
 
   useEffect(() => {
     if (typeof window !== "undefined") {
@@ -199,20 +245,26 @@ export function BlinkGuardApp({
           </a>
         </div>
 
-        {/* 3 Friendly Consumer Tabs */}
+        {/* 4 Friendly Consumer Tabs */}
         <div className="mx-auto max-w-5xl px-4 pb-3 sm:px-6">
-          <div className="grid grid-cols-3 gap-2 rounded-2xl bg-slate-100 p-1">
+          <div className="grid grid-cols-2 sm:grid-cols-4 gap-2 rounded-2xl bg-slate-100 p-1">
             {[
               { id: "shield" as const, label: "Before You Buy", icon: ShieldCheck },
               { id: "blink" as const, label: "Solana Blink Card", icon: Zap },
               { id: "pay" as const, label: "Pay With Any Token", icon: QrCode },
+              { id: "wallet" as const, label: "Check My Wallet", icon: Wallet },
             ].map((item) => {
               const Icon = item.icon;
               const active = tab === item.id;
               return (
                 <button
                   key={item.id}
-                  onClick={() => setTab(item.id)}
+                  onClick={() => {
+                    setTab(item.id);
+                    if (item.id === "wallet" && !walletXray && !loadingWallet) {
+                      void runWalletXray(walletQuery);
+                    }
+                  }}
                   className={`flex items-center justify-center gap-2 rounded-xl py-2.5 px-3 text-xs sm:text-sm font-bold transition ${
                     active
                       ? "bg-white text-slate-900 shadow-sm"
@@ -842,6 +894,182 @@ export function BlinkGuardApp({
                 </p>
               )}
             </div>
+          </div>
+        )}
+
+        {/* ============================================================ */}
+        {/* TAB 4: CHECK MY WALLET — CONSUMER PORTFOLIO RUG & RENT X-RAY */}
+        {/* ============================================================ */}
+        {tab === "wallet" && (
+          <div className="space-y-6">
+            <section className="rounded-3xl border border-slate-200 bg-white p-5 sm:p-6 shadow-sm space-y-4">
+              <div className="flex flex-wrap items-start justify-between gap-3">
+                <div>
+                  <h2 className="text-xl sm:text-2xl font-extrabold text-slate-900">
+                    Check Any Solana Wallet for Hidden Scam Dust &amp; Locked SOL Rent
+                  </h2>
+                  <p className="mt-1 text-sm text-slate-500">
+                    Read-only X-Ray (zero signatures required): scans SPL Token &amp; Token-2022
+                    accounts on Solana Mainnet and cross-checks liquidity via CoinGecko Analyst Pro.
+                  </p>
+                </div>
+                <button
+                  type="button"
+                  onClick={scanMyPhantomWallet}
+                  className="inline-flex items-center gap-1.5 rounded-xl border border-emerald-200 bg-emerald-50 px-3.5 py-2 text-xs font-bold text-emerald-800 hover:bg-emerald-100 transition"
+                >
+                  <Wallet className="h-3.5 w-3.5" /> Scan My Phantom Wallet
+                </button>
+              </div>
+
+              <form
+                onSubmit={(e) => {
+                  e.preventDefault();
+                  void runWalletXray();
+                }}
+                className="flex flex-col sm:flex-row gap-2.5"
+              >
+                <input
+                  value={walletQuery}
+                  onChange={(e) => setWalletQuery(e.target.value)}
+                  placeholder="Paste any Solana wallet address..."
+                  className="flex-1 rounded-2xl border border-slate-200 bg-slate-50 px-4 py-3 font-mono text-xs sm:text-sm text-slate-900 focus:border-emerald-500 focus:bg-white focus:outline-none"
+                />
+                <button
+                  type="submit"
+                  disabled={loadingWallet}
+                  className="inline-flex items-center justify-center gap-2 rounded-2xl bg-emerald-600 px-6 py-3 text-sm font-bold text-white hover:bg-emerald-700 transition disabled:opacity-50"
+                >
+                  {loadingWallet ? (
+                    <Loader2 className="h-4 w-4 animate-spin" />
+                  ) : (
+                    <ShieldCheck className="h-4 w-4" />
+                  )}
+                  Run Wallet X-Ray
+                </button>
+              </form>
+
+              {walletErr && (
+                <div className="rounded-2xl border border-rose-200 bg-rose-50 px-4 py-3 text-xs font-medium text-rose-700">
+                  {walletErr}
+                </div>
+              )}
+            </section>
+
+            {walletXray && (
+              <div className="space-y-5">
+                {/* Summary Banner */}
+                <section className="rounded-3xl border border-slate-200 bg-white p-5 sm:p-6 shadow-sm space-y-4">
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <div>
+                      <div className="text-xs font-bold uppercase tracking-wider text-emerald-700">
+                        Live Mainnet Wallet Verdict
+                      </div>
+                      <h3 className="text-lg font-extrabold text-slate-900 mt-0.5">
+                        {walletXray.headline}
+                      </h3>
+                    </div>
+                    <span className="rounded-full bg-slate-100 px-3 py-1 font-mono text-xs font-bold text-slate-700">
+                      {walletXray.solBalance.toFixed(2)} SOL Balance
+                    </span>
+                  </div>
+
+                  <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
+                    <div className="rounded-2xl border border-emerald-200 bg-emerald-50 p-3.5">
+                      <div className="text-[11px] font-semibold text-emerald-700">Verified Liquid</div>
+                      <div className="mt-1 text-2xl font-extrabold text-emerald-900">
+                        {walletXray.safeCount}
+                      </div>
+                      <div className="text-[11px] text-emerald-700/80">Healthy DEX pools</div>
+                    </div>
+                    <div className="rounded-2xl border border-rose-200 bg-rose-50 p-3.5">
+                      <div className="text-[11px] font-semibold text-rose-700">Suspicious / Dust</div>
+                      <div className="mt-1 text-2xl font-extrabold text-rose-900">
+                        {walletXray.dangerCount}
+                      </div>
+                      <div className="text-[11px] text-rose-700/80">Unlisted or &lt;$1K liq</div>
+                    </div>
+                    <div className="rounded-2xl border border-amber-200 bg-amber-50 p-3.5">
+                      <div className="text-[11px] font-semibold text-amber-800">Reclaimable SOL Rent</div>
+                      <div className="mt-1 text-2xl font-extrabold text-amber-950">
+                        +{walletXray.reclaimableSol.toFixed(4)}
+                      </div>
+                      <div className="text-[11px] text-amber-800/80">
+                        {walletXray.emptyAccounts} empty accounts (~${walletXray.reclaimableUsd.toFixed(2)})
+                      </div>
+                    </div>
+                    <div className="rounded-2xl border border-slate-200 bg-slate-50 p-3.5">
+                      <div className="text-[11px] font-semibold text-slate-600">SPL / Token-2022</div>
+                      <div className="mt-1 text-2xl font-extrabold text-slate-900">
+                        {walletXray.splCount} / {walletXray.token2022Count}
+                      </div>
+                      <div className="text-[11px] text-slate-500">Total token accounts</div>
+                    </div>
+                  </div>
+                </section>
+
+                {/* Holdings List (Tap any token to inspect in Before You Buy Shield!) */}
+                <section className="rounded-3xl border border-slate-200 bg-white p-5 sm:p-6 shadow-sm space-y-3">
+                  <div className="flex items-center justify-between">
+                    <h4 className="text-sm font-extrabold text-slate-900">
+                      Top Wallet Holdings — Click Any Token to Run Full 5-Question Safety Check
+                    </h4>
+                    <span className="text-[11px] text-slate-500">
+                      Showing {walletXray.holdings.length} active mints
+                    </span>
+                  </div>
+                  <div className="divide-y divide-slate-100">
+                    {walletXray.holdings.map((h) => (
+                      <div
+                        key={h.mint}
+                        className="py-3 flex flex-col sm:flex-row sm:items-center justify-between gap-2"
+                      >
+                        <div className="min-w-0">
+                          <div className="flex items-center gap-2">
+                            <span className="text-sm font-extrabold text-slate-900">{h.symbol}</span>
+                            <span className="rounded-md bg-slate-100 px-1.5 py-0.5 text-[10px] font-semibold text-slate-600">
+                              {h.program}
+                            </span>
+                            <span
+                              className={`rounded-full px-2 py-0.5 text-[10px] font-bold ${
+                                h.verdict === "SAFE"
+                                  ? "bg-emerald-100 text-emerald-800"
+                                  : h.verdict === "CAUTION"
+                                  ? "bg-amber-100 text-amber-800"
+                                  : "bg-rose-100 text-rose-800"
+                              }`}
+                            >
+                              {h.verdict}
+                            </span>
+                          </div>
+                          <p className="text-xs text-slate-500 mt-0.5">{h.plainReason}</p>
+                        </div>
+                        <div className="flex items-center gap-3 shrink-0">
+                          <div className="text-right">
+                            <div className="text-xs font-mono font-bold text-slate-900">
+                              {h.valueUsd !== null ? fmtUsd(h.valueUsd, false) : "No Market"}
+                            </div>
+                            <div className="text-[10px] font-mono text-slate-400">
+                              Bal: {h.balanceUi.toLocaleString("en-US")}
+                            </div>
+                          </div>
+                          <button
+                            type="button"
+                            onClick={() => {
+                              setTab("shield");
+                              void runCheck(h.mint);
+                            }}
+                            className="inline-flex items-center gap-1 rounded-xl border border-slate-200 bg-slate-50 px-3 py-1.5 text-xs font-bold text-slate-700 hover:border-emerald-400 hover:text-emerald-700 transition"
+                          >
+                            Inspect <ArrowRight className="h-3 w-3" />
+                          </button>
+                        </div>
+                      </div>
+                    ))}
+                  </div>
+                </section>
+              </div>
+            )}
           </div>
         )}
       </main>
