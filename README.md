@@ -2,7 +2,7 @@
 
 **Built for [Long Tail: Consumer Apps with CoinGecko Data](https://superteam.fun/earn/listing/long-tail-consumer-apps-with-coingecko-data) on Superteam Earn.**
 
-BlinkGuard turns dense long-tail Solana DEX & security telemetry from the **CoinGecko Analyst Pro API** and **Solana Mainnet RPC** into three zero-jargon consumer flows:
+BlinkGuard turns dense long-tail Solana DEX & security telemetry from the **CoinGecko Analyst Pro API** and **Solana Mainnet RPC** into four zero-jargon consumer flows:
 
 1. **Before You Buy (Plain-English Safety Shield)**
    - Paste any Solana ticker (`BONK`, `JUP`, `WIF`, `TRUMP`) or mint/pool address → instant **GREEN / YELLOW / RED** traffic-light card answering 5 plain-English questions:
@@ -15,11 +15,14 @@ BlinkGuard turns dense long-tail Solana DEX & security telemetry from the **Coin
 
 2. **Live Shareable Solana Blink (`GET /actions.json` + `GET/POST /api/actions/guard`)**
    - Fully compliant with **Solana Actions v2.2.1** (`X-Action-Version: 2.2.1`, `X-Blockchain-Ids`, CORS).
-   - Paste `https://blinkguard.vercel.app/api/actions/guard?token=BONK` into **Dialect (`dial.to`)** or X to inspect live CoinGecko safety cards and sign a real serialized **Solana Mainnet Memo Proof Transaction** (`@solana/web3.js`).
+   - Paste `https://blinkguard-sigma.vercel.app/api/actions/guard?token=BONK` into **Dialect (`dial.to`)** or X to inspect live CoinGecko safety cards and sign a real serialized **Solana Mainnet Memo Proof Transaction** (`@solana/web3.js`).
 
 3. **Pay With ANY Token — Solana Pay QR Checkout (`/api/pay`)**
    - Merchants enter a USD price and Solana wallet; customers pay in **any safe Solana token** priced live via CoinGecko FX rates.
    - Built-in **Merchant Safety Gate** automatically blocks QR settlement for tokens with `< $25,000` liquidity or active Freeze Authority, and generates a scannable **Solana Pay URI + QR code** for Phantom, Solflare, and Solana Seeker.
+
+4. **Check My Wallet — Plain-English SPL + Token-2022 Rug & SOL Rent X-Ray (`/api/wallet-xray`)**
+   - Read-only consumer portfolio scan (Phantom connect or watch-only address paste — zero signatures required): audits both classic **SPL Token** and **Token-2022** accounts on Solana Mainnet RPC, cross-checks active holdings via **CoinGecko Analyst Pro `/onchain/networks/solana/tokens/multi/{mints}`** to separate liquid assets from unsolicited scam airdrop dust, and calculates exact **Reclaimable SOL Rent** from empty zero-balance token accounts.
 
 ---
 
