@@ -2,6 +2,11 @@
 
 **Built for [Long Tail: Consumer Apps with CoinGecko Data](https://superteam.fun/earn/listing/long-tail-consumer-apps-with-coingecko-data) on Superteam Earn.**
 
+- **Live Web App:** https://blinkguard-sigma.vercel.app/
+- **Live Solana Blink (`dial.to`):** https://dial.to/?action=solana-action%3Ahttps%3A%2F%2Fblinkguard-sigma.vercel.app%2Fapi%2Factions%2Fguard%3Ftoken%3DBONK
+- **Data Attribution:** Powered by [CoinGecko API](https://www.coingecko.com/en/api) (Analyst Pro) + Solana Mainnet RPC + Jupiter Quote API
+- **Security:** Zero client-side keys, Cloudflare `security-audit` hardened (fail-closed RPC/merchant gates, rate-limited Solana Actions v2.2.1, 32-byte `PublicKey` validation, XML-escaped sandboxed SVG)
+
 BlinkGuard turns dense long-tail Solana DEX & security telemetry from the **CoinGecko Analyst Pro API** and **Solana Mainnet RPC** into four zero-jargon consumer flows:
 
 1. **Before You Buy (Plain-English Safety Shield)**
