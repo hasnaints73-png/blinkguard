@@ -14,9 +14,22 @@ const geistMono = Geist_Mono({
 });
 
 export const metadata: Metadata = {
+  metadataBase: new URL("https://blinkguard-sigma.vercel.app"),
   title: "BlinkGuard — Plain-English Solana Safety Shield, Blinks & Pay-With-Any-Token",
   description:
     "Check any Solana token in plain English before you buy, share live Solana Blinks on X, and accept Solana Pay in any safe long-tail token — powered by CoinGecko API.",
+  openGraph: {
+    title: "BlinkGuard — Plain-English Solana Safety Shield, Blinks & Pay-With-Any-Token",
+    description: "Check any Solana token in plain English before you buy, share live Solana Blinks on X, and accept Solana Pay in any safe long-tail token — powered by CoinGecko API.",
+    url: "https://blinkguard-sigma.vercel.app",
+    siteName: "BlinkGuard",
+    type: "website",
+  },
+  twitter: {
+    card: "summary_large_image",
+    title: "BlinkGuard — Plain-English Solana Safety Shield, Blinks & Pay-With-Any-Token",
+    description: "Check any Solana token in plain English before you buy, share live Solana Blinks on X, and accept Solana Pay in any safe long-tail token — powered by CoinGecko API.",
+  },
 };
 
 export default function RootLayout({
